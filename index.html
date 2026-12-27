@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>星图画布 Constellation Canvas · 生成属于你的星空</title>
+<meta name="description" content="星图画布：输入任意种子生成一片独一无二的星空，自动连出星座线，可调星星密度、下载 PNG 图片。纯前端、离线可用、无需注册。">
+<meta name="keywords" content="星空,星座,生成艺术,壁纸,canvas,创意页面">
+<meta property="og:title" content="星图画布 Constellation Canvas">
+<meta property="og:description" content="输入任意种子，生成一片属于你的星空，可下载为图片。">
+<meta property="og:type" content="website">
+<style>
+  :root{--bg:#0b1026;--panel:rgba(255,255,255,.08);--line:rgba(255,255,255,.16);--text:#eef1ff;--muted:#a9b2d8;--accent:#ffd97a}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+  header{padding:20px 16px 8px;text-align:center}
+  h1{margin:0;font-size:clamp(24px,5vw,38px);letter-spacing:.08em}
+  header p{margin:8px 0 0;color:var(--muted);font-size:14px}
+  main{max-width:960px;margin:0 auto;padding:12px 16px 32px}
+  .stage{position:relative;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#070b1d}
+  canvas{display:block;width:100%;height:auto;aspect-ratio:16/10}
+  .seed-badge{position:absolute;left:12px;bottom:10px;background:rgba(0,0,0,.45);padding:4px 10px;border-radius:999px;font-size:12px;color:var(--accent)}
+  .panel{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:14px}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  label{font-size:14px;color:var(--muted)}
+  input[type=text]{flex:1;min-width:160px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(0,0,0,.3);color:var(--text);font-size:15px}
+  input[type=range]{flex:1;min-width:140px;accent-color:var(--accent)}
+  button{padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.1);color:var(--text);font-size:14px;cursor:pointer}
+  button:hover{background:rgba(255,255,255,.18)}
+  button.primary{background:var(--accent);color:#231a00;border-color:transparent;font-weight:600}
+  .check{display:inline-flex;gap:6px;align-items:center;font-size:14px;color:var(--text);cursor:pointer}
+  .hint{font-size:12px;color:var(--muted);line-height:1.7;margin:0}
+  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:rgba(0,0,0,.75);color:#fff;padding:8px 16px;border-radius:999px;font-size:13px;opacity:0;pointer-events:none;transition:.25s}
+  #toast.show{opacity:1;transform:translateX(-50%)}
+  footer{text-align:center;color:var(--muted);font-size:12px;padding:0 16px 24px;line-height:1.8}
+</style>
+</head>
+<body>
+<header>
+  <h1>✦ 星图画布</h1>
+  <p>输入任意一句话或数字，生成一片只属于你的星空</p>
+</header>
+<main>
+  <div class="stage">
+    <canvas id="sky" width="1280" height="800" aria-label="生成的星空图"></canvas>
+    <span class="seed-badge" id="seedBadge">种子：—</span>
+  </div>
+  <section class="panel" aria-label="控制面板">
+    <div class="row">
+      <label for="seedInput">种子</label>
+      <input type="text" id="seedInput" maxlength="40" placeholder="例如：今晚的月亮 / 20261228 / 任意文字" autocomplete="off">
+      <button class="primary" id="drawBtn" type="button">生成星空</button>
+      <button id="randomBtn" type="button">随机一颗</button>
+    </div>
+    <div class="row">
+      <label for="density">星星密度</label>
+      <input type="range" id="density" min="60" max="600" step="10" value="260">
+      <span id="densityVal">260</span>
+      <label class="check"><input type="checkbox" id="showLines" checked> 星座连线</label>
+      <label class="check"><input type="checkbox" id="showNames" checked> 星名标注</label>
+    </div>
+    <div class="row">
+      <button id="downloadBtn" type="button">下载 PNG</button>
+      <button id="copyBtn" type="button">复制种子</button>
+      <p class="hint">同一个种子永远生成同一片星空。把种子发给朋友，他看到的会和你一模一样。</p>
+    </div>
+  </section>
+</main>
+<footer>星图画布 · 原创生成艺术小页面 · 星名均为虚构演示，不对应真实天文星座<br>纯前端运行，不上传任何数据，离线可用</footer>
+<div id="toast" role="status"></div>
+<script>
+"use strict";
+// 把任意字符串哈希成 32 位整数，再用 mulberry32 做可复现伪随机
+function hashSeed(str){
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++){
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+function mulberry32(a){
+  return function(){
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const NAME_A = ["栖","望","归","临","听","照","栖","眠","远","初","晚","晴"];
+const NAME_B = ["云","汐","岚","遥","宁","澈","晖","汀","屿","棠","珩","朔"];
+const canvas = document.getElementById("sky");
+const ctx = canvas.getContext("2d");
+const W = canvas.width, H = canvas.height;
+let currentSeed = "";
+
+function draw(seed){
+  currentSeed = seed;
+  const rand = mulberry32(hashSeed(seed));
+  const density = Number(document.getElementById("density").value);
+  const showLines = document.getElementById("showLines").checked;
+  const showNames = document.getElementById("showNames").checked;
+
+  // 夜空渐变底 + 一团柔光星云（位置也由种子决定）
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#0a1030"); g.addColorStop(0.6, "#0d1538"); g.addColorStop(1, "#070b1d");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 3; i++){
+    const nx = rand() * W, ny = rand() * H * 0.8, nr = 180 + rand() * 260;
+    const hue = [232, 262, 200][i];
+    const ng = ctx.createRadialGradient(nx, ny, 0, nx, ny, nr);
+    ng.addColorStop(0, "hsla(" + hue + ",70%,55%,0.16)");
+    ng.addColorStop(1, "hsla(" + hue + ",70%,55%,0)");
+    ctx.fillStyle = ng; ctx.fillRect(0, 0, W, H);
+  }
+
+  // 生成星星
+  const stars = [];
+  for (let i = 0; i < density; i++){
+    stars.push({ x: rand() * W, y: Math.pow(rand(), 0.85) * H, r: 0.5 + Math.pow(rand(), 2.2) * 2.4, warm: rand() < 0.22, tw: 0.45 + rand() * 0.55 });
+  }
+  // 选出最亮的若干颗作为「主星」，按 x 排序后依次连线成星座
+  const majors = stars.slice().sort((a, b) => b.r - a.r).slice(0, 9).sort((a, b) => a.x - b.x);
+
+  if (showLines && majors.length > 1){
+    ctx.strokeStyle = "rgba(255,217,122,0.5)";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    majors.forEach((s, i) => { if (i === 0) ctx.moveTo(s.x, s.y); else ctx.lineTo(s.x, s.y); });
+    ctx.stroke();
+  }
+  for (const s of stars){
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fillStyle = s.warm ? "rgba(255,226,170," + s.tw + ")" : "rgba(235,240,255," + s.tw + ")";
+    ctx.fill();
+    if (s.r > 2.1){ // 大星加十字光芒
+      ctx.strokeStyle = "rgba(255,255,255,0.35)"; ctx.lineWidth = 1;
+      const L = s.r * 5;
+      ctx.beginPath();
+      ctx.moveTo(s.x - L, s.y); ctx.lineTo(s.x + L, s.y);
+      ctx.moveTo(s.x, s.y - L); ctx.lineTo(s.x, s.y + L);
+      ctx.stroke();
+    }
+  }
+  if (showNames){
+    ctx.font = "15px sans-serif";
+    majors.forEach((s) => {
+      const name = NAME_A[Math.floor(rand() * NAME_A.length)] + NAME_B[Math.floor(rand() * NAME_B.length)] + "星";
+      ctx.fillStyle = "rgba(255,217,122,0.9)";
+      ctx.fillText(name, Math.min(s.x + 10, W - 64), Math.max(s.y - 10, 18));
+    });
+  }
+  document.getElementById("seedBadge").textContent = "种子：" + seed;
+}
+
+function toast(msg){
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 1800);
+}
+const seedInput = document.getElementById("seedInput");
+document.getElementById("drawBtn").addEventListener("click", () => {
+  const seed = seedInput.value.trim() || "今晚的星空";
+  seedInput.value = seed; draw(seed);
+});
+seedInput.addEventListener("keydown", (e) => { if (e.key === "Enter") document.getElementById("drawBtn").click(); });
+document.getElementById("randomBtn").addEventListener("click", () => {
+  const seed = "星" + Math.floor(Math.random() * 900000 + 100000);
+  seedInput.value = seed; draw(seed);
+});
+const densityEl = document.getElementById("density");
+densityEl.addEventListener("input", () => {
+  document.getElementById("densityVal").textContent = densityEl.value;
+  if (currentSeed) draw(currentSeed);
+});
+["showLines", "showNames"].forEach((id) =>
+  document.getElementById(id).addEventListener("change", () => { if (currentSeed) draw(currentSeed); }));
+document.getElementById("downloadBtn").addEventListener("click", () => {
+  const a = document.createElement("a");
+  a.download = "constellation-" + currentSeed + ".png";
+  a.href = canvas.toDataURL("image/png");
+  a.click(); toast("已下载 PNG");
+});
+document.getElementById("copyBtn").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(currentSeed); toast("种子已复制：" + currentSeed); }
+  catch (e) { toast("复制失败，请手动复制种子：" + currentSeed); }
+});
+
+// 默认用今天日期做种子，每天一片新星空
+const now = new Date();
+const todaySeed = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
+seedInput.value = todaySeed;
+draw(todaySeed);
+</script>
+</body>
+</html>
