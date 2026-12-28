@@ -1,27 +1,39 @@
-# 星图画布 Constellation Canvas
+# Constellation Canvas · 星图画布
 
-输入任意一句话或数字作为「种子」，生成一片只属于你的星空。同一个种子永远生成同一片星空——把种子发给朋友，他看到的会和你一模一样。
+Type any seed phrase and generate a starfield that is uniquely yours — same seed, same sky. Constellation lines, fictional star names, PNG download, offline.
 
-在线体验：https://jk1186439-dotcom.github.io/constellation-canvas/
+**Live demo:** https://jk1186439-dotcom.github.io/constellation-canvas/
 
-## 功能
+[简体中文](README.zh-CN.md)
 
-- **种子生成**：任意文字/数字经哈希后驱动可复现伪随机，星星位置、星云、星座连线全部由种子决定
-- **默认今日星空**：打开页面默认以当天日期为种子，每天一片新星空
-- **星座连线**：自动挑出最亮的 9 颗主星连成星座，并标注虚构星名（可开关）
-- **密度调节**：60–600 颗星星滑杆实时重绘
-- **下载 PNG**：一键把当前星空存为 1280×800 图片，可作壁纸
-- **复制种子**：方便分享同一片星空
+## Features
 
-## 用法
+- Deterministic seed-based starfield
+- Shareable by seed phrase
+- Constellation lines and names
+- PNG export
+- Offline
 
-直接打开 `index.html` 即可，纯前端、零依赖、离线可用，无需注册，不上传任何数据。也可以用任意静态服务器托管本目录。
+## Quick start
 
-## 说明
+Open the live demo above, or download `index.html` and open it in any modern browser. No build step, no dependencies.
 
-- 星名（如「望汐星」）为程序随机组合的虚构名称，不对应真实天文星座，仅供娱乐。
-- 全部代码与视觉效果均为原创，未使用任何第三方图片、字体或素材。
+## Why this exists
+
+Built as an original, local-first tool: no account, no tracking, no server, and it keeps working offline. It is maintained under a quality-first open-source standard — real functionality only, no fake buttons or fabricated statistics.
+
+## Privacy
+
+Everything runs locally in your browser/terminal. No data is uploaded. Any demo data is fictional.
+
+## Known limitations
+
+See [CHANGELOG.md](CHANGELOG.md) for the current state and planned improvements. This is a small single-purpose tool; it intentionally does not try to replace full-featured commercial products.
+
+## Contributing
+
+Issues and pull requests are welcome. Please verify core functionality by actually running it before submitting.
 
 ## License
 
-MIT
+MIT — see [LICENSE](LICENSE).
